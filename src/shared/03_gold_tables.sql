@@ -28,19 +28,19 @@ TBLPROPERTIES (
 );
 
 CREATE TABLE IF NOT EXISTS nyc_mobility.nyc_gold.dim_weather (
-  weather_key STRING,
-  weather_date DATE,
-  weather_timestamp TIMESTAMP,
-  temp_max_c DOUBLE,
-  temp_min_c DOUBLE,
-  temp_avg_c DOUBLE,
-  feels_like_avg_c DOUBLE,
-  precipitation_mm DOUBLE,
-  rain_hours DOUBLE,
-  wind_speed DOUBLE,
-  wind_gust DOUBLE,
-  weather_code INT,
-  weather_condition STRING
+    weather_key STRING,
+    weather_date DATE,
+    weather_timestamp TIMESTAMP,
+    temp_max_c DOUBLE,
+    temp_min_c DOUBLE,
+    temp_avg_c DOUBLE,
+    feels_like_avg_c DOUBLE,
+    precipitation_mm DOUBLE,
+    rain_hours DOUBLE,
+    wind_speed DOUBLE,
+    wind_gust DOUBLE,
+    weather_code INT,
+    weather_condition STRING
 )
 USING DELTA
 TBLPROPERTIES (
@@ -88,15 +88,15 @@ TBLPROPERTIES (
 
 --GOLD: dim_table
 CREATE TABLE IF NOT EXISTS nyc_mobility.nyc_gold.dim_date (
-  date_key      INT,
-  full_date     DATE,
-  year          INT,
-  quarter       INT,
-  month         INT,
-  month_name    STRING,
-  day_of_week   INT,
-  day_name      STRING,
-  is_weekend    BOOLEAN
+    date_key INT,
+    full_date DATE,
+    year INT,
+    quarter INT,
+    month INT,
+    month_name STRING,
+    day_of_week INT,
+    day_name STRING,
+    is_weekend BOOLEAN
 )
 USING DELTA
 TBLPROPERTIES (

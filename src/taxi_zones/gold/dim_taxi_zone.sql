@@ -1,4 +1,4 @@
-MERGE INTO nyc_mobility.nyc_gold.dim_taxi_zone t
+MERGE INTO nyc_mobility.nyc_gold.dim_taxi_zone AS t
 USING (
     SELECT
         location_id,
@@ -12,23 +12,23 @@ USING (
             ELSE TRIM(service_zone)
         END AS service_zone
     FROM nyc_mobility.nyc_silver.taxi_zones_clean
-) s
-ON t.location_id = s.location_id
+) AS s
+    ON t.location_id = s.location_id
 WHEN MATCHED THEN
-UPDATE SET
-    t.borough = s.borough,
-    t.zone_name = s.zone_name,
-    t.service_zone = s.service_zone
+    UPDATE SET
+        t.borough = s.borough,
+        t.zone_name = s.zone_name,
+        t.service_zone = s.service_zone
 WHEN NOT MATCHED THEN
-INSERT (
-    location_id,
-    borough,
-    zone_name,
-    service_zone
-)
-VALUES (
-    s.location_id,
-    s.borough,
-    s.zone_name,
-    s.service_zone
-);
+    INSERT (
+        location_id,
+        borough,
+        zone_name,
+        service_zone
+    )
+    VALUES (
+        s.location_id,
+        s.borough,
+        s.zone_name,
+        s.service_zone
+    );

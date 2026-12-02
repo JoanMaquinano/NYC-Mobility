@@ -45,7 +45,6 @@ TBLPROPERTIES (
 );
 
 
-
 -- Weather Bronze Table
 CREATE TABLE IF NOT EXISTS nyc_mobility.nyc_bronze.weather (
     date STRING,
