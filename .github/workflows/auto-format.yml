@@ -28,25 +28,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Format Python files
+      - name: Install formatting tools
         run: |
-          python -m black src tests
-          python -m isort src tests
+          python -m pip install --upgrade pip
+          python -m pip install black==25.1.0 isort==6.0.1 sqlfluff==3.4.0
       
-      - name: Format Databricks SQL files
-        run: python -m sqlfluff fix --config .sqlfluff src tests --force
-
-      - name: Run SQLFluff fix
+      - name: Format Python and SQL files
         run: |
-          sqlfluff fix --dialect databricks . --force
-
-      - name: Run black formatter
-        run: |
-          black . --line-length 120
-
-      - name: Run isort
-        run: |
-          isort . --profile black
+          python -m black src tests --line-length 120
+          python -m isort src tests --profile black
+          python -m sqlfluff fix --config .sqlfluff src tests --force
 
       - name: Commit changes if any
         uses: stefanzweifel/git-auto-commit-action@v5
