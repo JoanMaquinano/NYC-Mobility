@@ -88,11 +88,13 @@ COMMENT 'Catalogue of every data quality rule, with the reasoning behind each th
 
 -- 1. The run log row for the most recent run of each layer.
 CREATE OR REPLACE VIEW vw_latest_dq_run AS
-WITH m AS (SELECT
-    layer,
-    MAX(run_ts) AS max_ts
-FROM dq_run_log
-GROUP BY layer)
+WITH m AS (
+    SELECT
+        layer,
+        MAX(run_ts) AS max_ts
+    FROM dq_run_log
+    GROUP BY layer
+)
 
 SELECT r.*
 FROM dq_run_log AS r
@@ -103,11 +105,13 @@ INNER JOIN m
 --    This is what "only shows the results of the current batch" means:
 --    the table keeps every month, the view shows the one just run.
 CREATE OR REPLACE VIEW vw_current_batch_dq AS
-WITH m AS (SELECT
-    layer,
-    MAX(run_ts) AS max_ts
-FROM dq_results
-GROUP BY layer)
+WITH m AS (
+    SELECT
+        layer,
+        MAX(run_ts) AS max_ts
+    FROM dq_results
+    GROUP BY layer
+)
 
 SELECT d.*
 FROM dq_results AS d
