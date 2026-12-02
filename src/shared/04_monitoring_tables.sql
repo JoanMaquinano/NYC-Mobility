@@ -12,21 +12,21 @@ USE SCHEMA nyc_quality;
 -- dq_results — one row per check, per batch
 
 CREATE TABLE IF NOT EXISTS dq_results (
-    run_id          STRING     COMMENT 'groups every check from one pipeline run',
-    run_ts          TIMESTAMP  COMMENT 'when the run started',
-    layer           STRING     COMMENT 'bronze | silver | gold',
-    table_name      STRING     COMMENT 'table the check ran against',
-    check_category  STRING     COMMENT 'completeness | uniqueness | validity | consistency | business',
-    check_name      STRING     COMMENT 'what is being asserted, phrased positively',
-    failed_rows     BIGINT     COMMENT 'rows breaking the rule',
-    total_rows      BIGINT     COMMENT 'rows examined',
-    failed_pct      DOUBLE     COMMENT '100 * failed_rows / total_rows',
-    threshold_pct   DOUBLE     COMMENT 'tolerated failure rate; 0 means none tolerated',
-    status          STRING     COMMENT 'PASS | WARN | FAIL | SKIP',
+    run_id STRING COMMENT 'groups every check from one pipeline run',
+    run_ts TIMESTAMP COMMENT 'when the run started',
+    layer STRING COMMENT 'bronze | silver | gold',
+    table_name STRING COMMENT 'table the check ran against',
+    check_category STRING COMMENT 'completeness | uniqueness | validity | consistency | business',
+    check_name STRING COMMENT 'what is being asserted, phrased positively',
+    failed_rows BIGINT COMMENT 'rows breaking the rule',
+    total_rows BIGINT COMMENT 'rows examined',
+    failed_pct DOUBLE COMMENT '100 * failed_rows / total_rows',
+    threshold_pct DOUBLE COMMENT 'tolerated failure rate; 0 means none tolerated',
+    status STRING COMMENT 'PASS | WARN | FAIL | SKIP',
     -- threshold_pct is the FAIL line; warn_pct is the WARN line
-    batch_month     STRING     COMMENT 'YYYY-MM this check was scoped to',
-    min_failed_rows BIGINT     COMMENT 'at or below this many failed rows, never FAIL',
-    warn_pct        DOUBLE     COMMENT 'at or below this rate the check PASSes; above it WARNs'
+    batch_month STRING COMMENT 'YYYY-MM this check was scoped to',
+    min_failed_rows BIGINT COMMENT 'at or below this many failed rows, never FAIL',
+    warn_pct DOUBLE COMMENT 'at or below this rate the check PASSes; above it WARNs'
 )
 USING DELTA
 COMMENT 'One row per data quality check per batch, across all layers.';
@@ -45,36 +45,36 @@ COMMENT 'One row per data quality check per batch, across all layers.';
 --                    still not stop the pipeline over a single bad row.
 -- dq_run_log — one row per layer per run
 CREATE TABLE IF NOT EXISTS dq_run_log (
-    run_id          STRING,
-    run_ts          TIMESTAMP,
-    layer           STRING,
-    tables_checked  INT,
-    checks_run      INT,
-    checks_passed   INT,
-    checks_warned   INT,
-    checks_failed   INT,
-    overall_status  STRING     COMMENT 'FAIL if a blocking check failed, else WARN if any warned, else PASS',
-    finished_at     TIMESTAMP,
-    batch_month     STRING     COMMENT 'YYYY-MM this run covered',
-    checks_skipped  INT        COMMENT 'checks not evaluated because the batch was empty'
+    run_id STRING,
+    run_ts TIMESTAMP,
+    layer STRING,
+    tables_checked INT,
+    checks_run INT,
+    checks_passed INT,
+    checks_warned INT,
+    checks_failed INT,
+    overall_status STRING COMMENT 'FAIL if a blocking check failed, else WARN if any warned, else PASS',
+    finished_at TIMESTAMP,
+    batch_month STRING COMMENT 'YYYY-MM this run covered',
+    checks_skipped INT COMMENT 'checks not evaluated because the batch was empty'
 )
 USING DELTA
 COMMENT 'Audit log: one row per layer per batch.';
 
 -- dq_rules — catalogue of rules and the reasoning behind each threshold
 CREATE TABLE IF NOT EXISTS dq_rules (
-    layer            STRING  COMMENT 'bronze | silver | gold',
-    table_name       STRING,
-    check_category   STRING,
-    check_name       STRING  COMMENT 'matches check_name in dq_results',
-    threshold_pct    DOUBLE  COMMENT 'documented here; the running copy lives inline in the check notebook',
+    layer STRING COMMENT 'bronze | silver | gold',
+    table_name STRING,
+    check_category STRING,
+    check_name STRING COMMENT 'matches check_name in dq_results',
+    threshold_pct DOUBLE COMMENT 'documented here; the running copy lives inline in the check notebook',
     rule_description STRING,
-    rationale        STRING  COMMENT 'basis tag plus why this rule and why this threshold',
-    silver_action    STRING  COMMENT 'QUARANTINE | FLAG | IGNORE',
-    blocking         BOOLEAN COMMENT 'TRUE if a FAIL on this rule stops the pipeline',
+    rationale STRING COMMENT 'basis tag plus why this rule and why this threshold',
+    silver_action STRING COMMENT 'QUARANTINE | FLAG | IGNORE',
+    blocking BOOLEAN COMMENT 'TRUE if a FAIL on this rule stops the pipeline',
     denominator_scope STRING,
     min_failed_rows BIGINT COMMENT 'absolute floor that accompanies threshold_pct',
-    warn_pct        DOUBLE COMMENT 'lower of the two thresholds; below it the check PASSes'
+    warn_pct DOUBLE COMMENT 'lower of the two thresholds; below it the check PASSes'
 )
 USING DELTA
 COMMENT 'Catalogue of every data quality rule, with the reasoning behind each threshold.';
@@ -88,19 +88,31 @@ COMMENT 'Catalogue of every data quality rule, with the reasoning behind each th
 
 -- 1. The run log row for the most recent run of each layer.
 CREATE OR REPLACE VIEW vw_latest_dq_run AS
+WITH m AS (SELECT
+    layer,
+    MAX(run_ts) AS max_ts
+FROM dq_run_log
+GROUP BY layer)
+
 SELECT r.*
-FROM   dq_run_log r
-JOIN  (SELECT layer, MAX(run_ts) AS max_ts FROM dq_run_log GROUP BY layer) m
-  ON  r.layer = m.layer AND r.run_ts = m.max_ts;
+FROM dq_run_log AS r
+INNER JOIN m
+    ON r.layer = m.layer AND r.run_ts = m.max_ts;
 
 -- 2. Every check from the batch that ran most recently, per layer.
 --    This is what "only shows the results of the current batch" means:
 --    the table keeps every month, the view shows the one just run.
 CREATE OR REPLACE VIEW vw_current_batch_dq AS
+WITH m AS (SELECT
+    layer,
+    MAX(run_ts) AS max_ts
+FROM dq_results
+GROUP BY layer)
+
 SELECT d.*
-FROM   dq_results d
-JOIN  (SELECT layer, MAX(run_ts) AS max_ts FROM dq_results GROUP BY layer) m
-  ON  d.layer = m.layer AND d.run_ts = m.max_ts;
+FROM dq_results AS d
+INNER JOIN m
+    ON d.layer = m.layer AND d.run_ts = m.max_ts;
 
 -- 3. All batches, one row per check per month — the dashboard source.
 --    A check that was re-run for a month appears once: the newest run for
@@ -108,10 +120,12 @@ JOIN  (SELECT layer, MAX(run_ts) AS max_ts FROM dq_results GROUP BY layer) m
 CREATE OR REPLACE VIEW vw_dq_by_month AS
 SELECT * EXCEPT (rn)
 FROM (
-    SELECT d.*,
-           ROW_NUMBER() OVER (
-               PARTITION BY layer, batch_month, table_name, check_name
-               ORDER BY run_ts DESC) AS rn
-    FROM dq_results d
+    SELECT
+        d.*,
+        ROW_NUMBER() OVER (
+            PARTITION BY d.layer, d.batch_month, d.table_name, d.check_name
+            ORDER BY d.run_ts DESC
+        ) AS rn
+    FROM dq_results AS d
 )
 WHERE rn = 1;

@@ -1,9 +1,9 @@
 MERGE INTO nyc_mobility.nyc_bronze.taxi_zones AS t
 USING (
     SELECT
-        LocationID AS location_id,
-        Borough AS borough,
-        Zone AS zone,
+        locationid AS location_id,
+        borough,
+        zone,
         service_zone,
         current_timestamp() AS ingestion_time,
         element_at(split(_metadata.file_path, '/'), -1) AS source_file
@@ -13,7 +13,7 @@ USING (
         header => 'true'
     )
 ) AS s
-ON t.location_id = s.location_id
+    ON t.location_id = s.location_id
 WHEN NOT MATCHED THEN INSERT (
     location_id, borough, zone, service_zone, ingestion_time, source_file
 )

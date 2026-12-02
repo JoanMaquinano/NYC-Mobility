@@ -1,12 +1,12 @@
 INSERT OVERWRITE nyc_mobility.nyc_silver.taxi_zones_clean
 SELECT
     CAST(location_id AS INT) AS location_id,
-    TRIM(Borough) AS borough,
-    TRIM(Zone) AS zone_name,
+    TRIM(borough) AS borough,
+    TRIM(zone) AS zone_name,
     TRIM(service_zone) AS service_zone,
     source_file,
-   ingestion_time,
-   current_timestamp() AS silver_at
+    ingestion_time,
+    CURRENT_TIMESTAMP() AS silver_at
 FROM (
     SELECT
         *,
@@ -16,5 +16,6 @@ FROM (
         ) AS rn
     FROM nyc_mobility.nyc_bronze.taxi_zones
 )
-WHERE rn = 1
-  AND location_id IS NOT NULL;
+WHERE
+    rn = 1
+    AND location_id IS NOT NULL;

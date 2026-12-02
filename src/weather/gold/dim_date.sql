@@ -50,48 +50,65 @@ USE CATALOG nyc_mobility;
 
 CREATE OR REPLACE TEMPORARY VIEW vw_dim_date_bounds AS
 WITH wb AS (
-    SELECT MIN(to_date(weather_hour)) AS w_min,
-           MAX(to_date(weather_hour)) AS w_max
-    FROM   nyc_silver.vw_weather_valid
-    WHERE  weather_hour IS NOT NULL
+    SELECT
+        MIN(TO_DATE(weather_hour)) AS w_min,
+        MAX(TO_DATE(weather_hour)) AS w_max
+    FROM nyc_silver.vw_weather_valid
+    WHERE weather_hour IS NOT NULL
 ),
+
 -- Pickup AND dropoff: a trip starting at 23:50 on the last day ends on the
 -- next one, and dropoff_date is a foreign key too.
 trip_dates AS (
     SELECT DATE(lpep_pickup_datetime) AS d
-    FROM   nyc_silver.vw_green_taxi_valid
-    WHERE  lpep_pickup_datetime IS NOT NULL
+    FROM nyc_silver.vw_green_taxi_valid
+    WHERE lpep_pickup_datetime IS NOT NULL
     UNION ALL
     SELECT DATE(lpep_dropoff_datetime)
-    FROM   nyc_silver.vw_green_taxi_valid
-    WHERE  lpep_dropoff_datetime IS NOT NULL
+    FROM nyc_silver.vw_green_taxi_valid
+    WHERE lpep_dropoff_datetime IS NOT NULL
 ),
+
 t AS (
-    SELECT MIN(d) AS t_min, MAX(d) AS t_max
-    FROM   trip_dates
-    WHERE  d BETWEEN date_sub((SELECT w_min FROM wb), 7)
-               AND   date_add((SELECT w_max FROM wb), 7)
+    SELECT
+        MIN(d) AS t_min,
+        MAX(d) AS t_max
+    FROM trip_dates
+    WHERE
+        d BETWEEN DATE_SUB((SELECT w_min FROM wb), 7)
+        AND DATE_ADD((SELECT w_max FROM wb), 7)
 ),
+
 x AS (
     SELECT COUNT(*) AS n_excluded
-    FROM   trip_dates
-    WHERE  d NOT BETWEEN date_sub((SELECT w_min FROM wb), 7)
-                   AND   date_add((SELECT w_max FROM wb), 7)
+    FROM trip_dates
+    WHERE
+        d NOT BETWEEN DATE_SUB((SELECT w_min FROM wb), 7)
+        AND DATE_ADD((SELECT w_max FROM wb), 7)
 )
+
 SELECT
-    LEAST(w_min, t_min)                                        AS date_from,
-    GREATEST(w_max, t_max)                                     AS date_to,
-    datediff(GREATEST(w_max, t_max), LEAST(w_min, t_min)) + 1  AS span_days,
-    w_min, w_max, t_min, t_max,
-    (SELECT n_excluded FROM x)                                 AS trip_dates_excluded
-FROM   wb, t;
+    w_min,
+    w_max,
+    t_min,
+    t_max,
+    LEAST(w_min, t_min) AS date_from,
+    GREATEST(w_max, t_max) AS date_to,
+    DATEDIFF(GREATEST(w_max, t_max), LEAST(w_min, t_min)) + 1 AS span_days,
+    (SELECT n_excluded FROM x) AS trip_dates_excluded
+FROM wb, t;
 
 
-SELECT date_from, date_to, span_days,
-       w_min AS weather_from, w_max AS weather_to,
-       t_min AS trips_from,   t_max AS trips_to,
-       trip_dates_excluded
-FROM   vw_dim_date_bounds;
+SELECT
+    date_from,
+    date_to,
+    span_days,
+    w_min AS weather_from,
+    w_max AS weather_to,
+    t_min AS trips_from,
+    t_max AS trips_to,
+    trip_dates_excluded
+FROM vw_dim_date_bounds;
 
 
 -- ## Weather has to exist for the clamp to mean anything
@@ -101,10 +118,13 @@ FROM   vw_dim_date_bounds;
 -- error. Say so plainly instead.
 SELECT CASE
     WHEN (SELECT w_min FROM vw_dim_date_bounds) IS NULL
-      THEN raise_error('nyc_silver.weather_clean has no usable weather_hour, '
-                    || 'so the calendar bounds cannot be anchored. Load weather '
-                    || 'before building dim_date.')
-    ELSE 'weather window present' END AS precondition_weather;
+        THEN RAISE_ERROR(
+            'nyc_silver.weather_clean has no usable weather_hour, '
+            || 'so the calendar bounds cannot be anchored. Load weather '
+            || 'before building dim_date.'
+        )
+    ELSE 'weather window present'
+END AS precondition_weather;
 
 
 -- ## The trip dates the clamp excluded
@@ -117,24 +137,34 @@ SELECT CASE
 -- the clamp is the only thing catching it. The 2009 dropoff is exactly that
 -- case -- worth adding a dropoff era rule in Silver.
 
-SELECT 'pickup' AS side, DATE(lpep_pickup_datetime) AS d, dq_status,
-       COUNT(*) AS rows, MIN(source_file) AS example_file
-FROM   nyc_silver.green_taxi_clean
-WHERE  lpep_pickup_datetime IS NOT NULL
-  AND  DATE(lpep_pickup_datetime) NOT BETWEEN
-       (SELECT date_sub(w_min, 7) FROM vw_dim_date_bounds)
-   AND (SELECT date_add(w_max, 7) FROM vw_dim_date_bounds)
-GROUP  BY 1, 2, 3
+SELECT
+    'pickup' AS side,
+    DATE(lpep_pickup_datetime) AS d,
+    dq_status,
+    COUNT(*) AS rows,
+    MIN(source_file) AS example_file
+FROM nyc_silver.green_taxi_clean
+WHERE
+    lpep_pickup_datetime IS NOT NULL
+    AND DATE(lpep_pickup_datetime) NOT BETWEEN
+    (SELECT DATE_SUB(w_min, 7) FROM vw_dim_date_bounds)
+    AND (SELECT DATE_ADD(w_max, 7) FROM vw_dim_date_bounds)
+GROUP BY 1, 2, 3
 UNION ALL
-SELECT 'dropoff', DATE(lpep_dropoff_datetime), dq_status,
-       COUNT(*), MIN(source_file)
-FROM   nyc_silver.green_taxi_clean
-WHERE  lpep_dropoff_datetime IS NOT NULL
-  AND  DATE(lpep_dropoff_datetime) NOT BETWEEN
-       (SELECT date_sub(w_min, 7) FROM vw_dim_date_bounds)
-   AND (SELECT date_add(w_max, 7) FROM vw_dim_date_bounds)
-GROUP  BY 1, 2, 3
-ORDER  BY d, side;
+SELECT
+    'dropoff',
+    DATE(lpep_dropoff_datetime),
+    dq_status,
+    COUNT(*),
+    MIN(source_file)
+FROM nyc_silver.green_taxi_clean
+WHERE
+    lpep_dropoff_datetime IS NOT NULL
+    AND DATE(lpep_dropoff_datetime) NOT BETWEEN
+    (SELECT DATE_SUB(w_min, 7) FROM vw_dim_date_bounds)
+    AND (SELECT DATE_ADD(w_max, 7) FROM vw_dim_date_bounds)
+GROUP BY 1, 2, 3
+ORDER BY d, side;
 
 
 -- ## A guard on the span
@@ -150,16 +180,22 @@ ORDER  BY d, side;
 -- itself is wrong -- check `weather_from` / `weather_to` in the first result.
 -- Do not widen the guard.
 
-SELECT CASE WHEN span_days > 1827
-    THEN raise_error(CONCAT(
-           'dim_date span is ', CAST(span_days AS STRING), ' days (',
-           CAST(date_from AS STRING), ' to ', CAST(date_to AS STRING),
-           ') -- over 5 years, with the weather clamp applied. That means the ',
-           'weather window is wrong, not the taxi dates. Check weather_from / ',
-           'weather_to above; do not widen this guard.'))
-    ELSE CONCAT('OK - building ', CAST(span_days AS STRING), ' days from ',
-                CAST(date_from AS STRING), ' to ', CAST(date_to AS STRING))
-END AS precondition_span
+SELECT
+    CASE
+        WHEN span_days > 1827
+            THEN RAISE_ERROR(CONCAT(
+                'dim_date span is ', CAST(span_days AS STRING), ' days (',
+                CAST(date_from AS STRING), ' to ', CAST(date_to AS STRING),
+                ') -- over 5 years, with the weather clamp applied. That means the ',
+                'weather window is wrong, not the taxi dates. Check weather_from / ',
+                'weather_to above; do not widen this guard.'
+            ))
+        ELSE
+            CONCAT(
+                'OK - building ', CAST(span_days AS STRING), ' days from ',
+                CAST(date_from AS STRING), ' to ', CAST(date_to AS STRING)
+            )
+    END AS precondition_span
 FROM vw_dim_date_bounds;
 
 
@@ -175,21 +211,21 @@ FROM vw_dim_date_bounds;
 
 MERGE INTO nyc_mobility.nyc_gold.dim_date AS target
 USING (
-  SELECT
-    CAST(DATE_FORMAT(full_date, 'yyyyMMdd') AS INT) AS date_key,
-    full_date,
-    YEAR(full_date)                                 AS year,
-    QUARTER(full_date)                              AS quarter,
-    MONTH(full_date)                                AS month,
-    MONTHNAME(full_date)                            AS month_name,
-    DAYOFWEEK(full_date)                            AS day_of_week,
-    DAYNAME(full_date)                              AS day_name,
-    DAYOFWEEK(full_date) IN (1, 7)                  AS is_weekend
-  FROM (
-    SELECT explode(sequence(date_from, date_to, INTERVAL 1 DAY)) AS full_date
-    FROM   vw_dim_date_bounds
-  ) calendar
+    SELECT
+        CAST(DATE_FORMAT(full_date, 'yyyyMMdd') AS INT) AS date_key,
+        full_date,
+        YEAR(full_date) AS year,
+        QUARTER(full_date) AS quarter,
+        MONTH(full_date) AS month,
+        MONTHNAME(full_date) AS month_name,
+        DAYOFWEEK(full_date) AS day_of_week,
+        DAYNAME(full_date) AS day_name,
+        DAYOFWEEK(full_date) IN (1, 7) AS is_weekend
+    FROM (
+        SELECT EXPLODE(SEQUENCE(date_from, date_to, INTERVAL 1 DAY)) AS full_date
+        FROM vw_dim_date_bounds
+    ) AS calendar
 ) AS source
-ON target.date_key <=> source.date_key
+    ON target.date_key <=> source.date_key
 WHEN MATCHED THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *;

@@ -6,13 +6,13 @@
 MERGE INTO nyc_mobility.nyc_bronze.green_taxi AS t
 USING (
     SELECT
-        VendorID AS vendor_id,
+        vendorid AS vendor_id,
         CAST(lpep_pickup_datetime AS TIMESTAMP) AS lpep_pickup_datetime,
         CAST(lpep_dropoff_datetime AS TIMESTAMP) AS lpep_dropoff_datetime,
         store_and_fwd_flag,
-        CAST(RatecodeID AS INT) AS ratecode_id,
-        PULocationID AS pu_location_id,
-        DOLocationID AS do_location_id,
+        CAST(ratecodeid AS INT) AS ratecode_id,
+        pulocationid AS pu_location_id,
+        dolocationid AS do_location_id,
         CAST(passenger_count AS INT) AS passenger_count,
         trip_distance,
         fare_amount,
@@ -26,11 +26,19 @@ USING (
         CAST(trip_type AS INT) AS trip_type,
         congestion_surcharge,
         cbd_congestion_fee,
-        current_timestamp() AS ingestion_time,
-        concat('green_tripdata_', :year_month, '.parquet') AS source_file
-    FROM read_files(concat('/Volumes/workspace/default/ftw-b12-de/groups/week-08/group-d/green-taxi/green_tripdata_', :year_month, '.parquet'), format => 'parquet')
+        CURRENT_TIMESTAMP() AS ingestion_time,
+        CONCAT('green_tripdata_', :year_month, '.parquet') AS source_file
+    FROM
+        READ_FILES(
+            CONCAT(
+                '/Volumes/workspace/default/ftw-b12-de/groups/week-08/group-d/green-taxi/green_tripdata_',
+                :year_month,
+                '.parquet'
+            ),
+            format => 'parquet'
+        )
 ) AS s
-ON t.source_file = s.source_file
+    ON t.source_file = s.source_file
 WHEN NOT MATCHED THEN INSERT (
     vendor_id, lpep_pickup_datetime, lpep_dropoff_datetime, store_and_fwd_flag,
     ratecode_id, pu_location_id, do_location_id, passenger_count, trip_distance,
