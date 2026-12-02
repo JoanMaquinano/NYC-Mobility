@@ -3,7 +3,10 @@ name: Auto Format Source Files
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [main, develop, feature/staging-part-2]
+    branches:
+      - main
+      - develop
+      - feature/staging-part-2
 
 permissions:
   contents: write
@@ -13,9 +16,10 @@ jobs:
   auto-format:
     runs-on: ubuntu-latest
     name: Auto Format Code & SQL
-    # Only run on PRs where we have write access
+
+    # Only run when the pull request branch belongs to this repository.
     if: github.event.pull_request.head.repo.full_name == github.repository
-    
+
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@v4
@@ -26,32 +30,48 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install formatting tools
         run: |
           python -m pip install --upgrade pip
           python -m pip install black==25.1.0 isort==6.0.1 sqlfluff==3.4.0
-      
-      - name: Format Python and SQL files
+
+      - name: Format Python files
         run: |
           python -m black src tests --line-length 120
           python -m isort src tests --profile black
-          python -m sqlfluff fix --config .sqlfluff src tests --force
 
-      - name: Commit changes if any
+      - name: Format Databricks SQL files
+        id: sql-format
+        continue-on-error: true
+        run: |
+          python -m sqlfluff fix \
+            --config .sqlfluff \
+            --dialect databricks \
+            src tests \
+            --force
+
+      - name: Commit automatic formatting changes
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
-          commit_message: 'chore: auto-format SQL, Python, and Jupyter notebooks'
-          commit_options: '--no-verify'
+          commit_message: "chore: auto-format Python and SQL files"
+          commit_options: "--no-verify"
           file_pattern: |
             src/**
             tests/**
           skip_fetch: false
           skip_checkout: false
 
-      - name: Add PR comment about changes
-        if: always()
+      - name: Check remaining SQL violations
+        run: |
+          python -m sqlfluff lint \
+            --config .sqlfluff \
+            --dialect databricks \
+            src tests
+
+      - name: Add PR comment
+        if: success()
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -60,5 +80,14 @@ jobs:
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '✅ Auto-format workflow completed! Applied formatting with:\n- **sqlfluff** (Databricks dialect)\n- **black** (Python code & notebooks)\n- **isort** (Import sorting)\n- **nbstripout** (Jupyter notebook cleanup)\n\nIf changes were made, they have been automatically committed to this PR branch.'
+              body: [
+                "✅ Auto-format workflow completed successfully.",
+                "",
+                "Applied formatting with:",
+                "- **Black** for Python formatting",
+                "- **isort** for Python import sorting",
+                "- **SQLFluff** using the Databricks dialect",
+                "",
+                "Any automatic changes were committed to this pull request branch."
+              ].join("\n")
             });
